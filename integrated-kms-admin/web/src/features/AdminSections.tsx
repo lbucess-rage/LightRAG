@@ -6970,11 +6970,30 @@ export function Stats({ active = true }: { active?: boolean }) {
   const [keywordDetailLoading, setKeywordDetailLoading] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const statsUser = useAuthStore((state) => state.user)
+  const scopeTenantId = useWorkspaceScopeStore((state) => state.tenantId)
+  const isStatsAdmin = statsUser?.role === 'admin'
+  // 관리자: 화면 안에서 워크스페이스를 바꿔 가며 봄('' = 전체 합산). 처음 값은 다른 화면에서 고른 고객센터.
+  const [statsTenantId, setStatsTenantId] = useState<string>(isStatsAdmin ? scopeTenantId || '' : '')
+  const [statsTenants, setStatsTenants] = useState<Array<{ tenant_id: string; name: string; is_active: boolean }>>([])
+  useEffect(() => {
+    if (!isStatsAdmin) return
+    api
+      .get('/api/tenants')
+      .then((response) => setStatsTenants((response.data.tenants || []).filter((tenant: any) => tenant.is_active)))
+      .catch(() => setStatsTenants([]))
+  }, [isStatsAdmin])
+  const statsTenantName = isStatsAdmin
+    ? statsTenantId
+      ? statsTenants.find((tenant) => tenant.tenant_id === statsTenantId)?.name || statsTenantId
+      : '전체 워크스페이스'
+    : statsUser?.tenant_name || statsUser?.tenant_id || '내 워크스페이스'
+  const tenantQuery = isStatsAdmin && statsTenantId ? `&tenant_id=${encodeURIComponent(statsTenantId)}` : ''
   const loadStats = async (nextPeriod = period) => {
     setLoading(true)
     setError('')
     try {
-      const response = await api.get(`/api/system/stats?period=${encodeURIComponent(nextPeriod)}`)
+      const response = await api.get(`/api/system/stats?period=${encodeURIComponent(nextPeriod)}${tenantQuery}`)
       setStats(response.data)
     } catch (err: any) {
       setError(err?.response?.data?.detail || err?.message || '통계 정보를 불러오지 못했습니다.')
@@ -6985,8 +7004,27 @@ export function Stats({ active = true }: { active?: boolean }) {
   useEffect(() => {
     if (!active) return
     loadStats(period)
-  }, [active, period])
+  }, [active, period, statsTenantId])
   const downloadStats = async () => {
+    if (tenantQuery && stats) {
+      // 서버 CSV는 워크스페이스 구분을 아직 못 받으므로, 고른 워크스페이스는 화면에 불러온 값으로 같은 형식의 CSV를 만듦
+      const esc = (value: unknown) => {
+        const text = String(value ?? '')
+        return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+      }
+      const lines = ['section,label,count', `scope,${esc(statsTenantName)},`]
+      Object.entries(stats.totals || {}).forEach(([key, value]) => lines.push(`totals,${esc(key)},${esc(value)}`))
+      ;['by_category', 'by_date', 'by_hour', 'by_actor', 'by_channel', 'keywords'].forEach((section) => {
+        ;(stats[section] || []).forEach((row: any) => lines.push(`${section},${esc(row.label)},${esc(row.count)}`))
+      })
+      const blobUrl = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }))
+      const anchor = document.createElement('a')
+      anchor.href = blobUrl
+      anchor.download = `kms-admin-stats-${period}-${statsTenantId}.csv`
+      anchor.click()
+      URL.revokeObjectURL(blobUrl)
+      return
+    }
     const response = await api.get(`/api/system/stats.csv?period=${encodeURIComponent(period)}`, { responseType: 'blob' })
     const url = URL.createObjectURL(new Blob([response.data], { type: 'text/csv;charset=utf-8' }))
     const link = document.createElement('a')
@@ -6999,7 +7037,7 @@ export function Stats({ active = true }: { active?: boolean }) {
     setKeywordDetailLoading(keyword)
     try {
       const response = await api.get(
-        `/api/system/stats/keyword-detail?keyword=${encodeURIComponent(keyword)}&period=${encodeURIComponent(period)}`
+        `/api/system/stats/keyword-detail?keyword=${encodeURIComponent(keyword)}&period=${encodeURIComponent(period)}${tenantQuery}`
       )
       setKeywordDetail(response.data)
     } finally {
@@ -7027,11 +7065,27 @@ export function Stats({ active = true }: { active?: boolean }) {
     <div className="content-inner wide fadein">
       <div className="page-head">
         <div>
-          <h1>현황 · 통계</h1>
-          <p>카테고리, 일자·시간대, 검색 유형, 조회 키워드 기준으로 이용 현황을 분석합니다.</p>
+          <h1>현황 · 통계 <span className={`badge ${statsTenantId || !isStatsAdmin ? 'blue' : 'outline'}`} style={{ fontSize: 13, verticalAlign: 4, marginLeft: 6 }}>{statsTenantName}</span></h1>
+          <p>카테고리, 일자·시간대, 검색 유형, 조회 키워드 기준으로 이용 현황을 분석합니다. {isStatsAdmin && !statsTenantId ? '지금은 모든 워크스페이스를 합친 값입니다.' : ''}</p>
         </div>
         <div className="sp" />
         <RelatedHelp topicIds={['HELP-STATS-001']} />
+        {isStatsAdmin ? (
+          <label className="field scope-select compact">
+            <span>통계 대상 워크스페이스</span>
+            <select className={selectClass} value={statsTenantId} onChange={(event) => setStatsTenantId(event.target.value)}>
+              <option value="">전체 워크스페이스 (합산)</option>
+              {statsTenantId && !statsTenants.some((tenant) => tenant.tenant_id === statsTenantId) && (
+                <option value={statsTenantId}>{statsTenantId}</option>
+              )}
+              {statsTenants.map((tenant) => (
+                <option key={tenant.tenant_id} value={tenant.tenant_id}>{tenant.name}</option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <span className="badge outline" title="통계 대상 워크스페이스">{statsTenantName}</span>
+        )}
         <span className="badge outline mono" title="통계 기준 기간">{periodRange}</span>
         <div className="seg">
           {[
@@ -7269,6 +7323,7 @@ export function Stats({ active = true }: { active?: boolean }) {
         >
           <div className="row" style={{ gap: 10, marginBottom: 14 }}>
             <span className="badge outline mono">{keywordDetail.keyword}</span>
+            <span className="badge outline">{statsTenantName}</span>
             <span className="muted">{keywordDetail.period_days}일 기준</span>
           </div>
           <div className="grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 16 }}>
