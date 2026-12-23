@@ -15,6 +15,8 @@ from ..lightrag_client import lightrag_client
 router = APIRouter(prefix="/api/system", tags=["system"])
 
 
+# 통계 기간 = 한국 시간 달력 기준: 오늘(1일)=오늘 0시부터, 7일=6일 전 0시부터.
+# 이전 기간 비교 = 바로 앞 같은 일수. (12/23 이전엔 지금부터 N×24시간이라 일자별 그래프와 어긋났음)
 def _period_days(period: str) -> int:
     return {
         "24h": 1,
@@ -62,14 +64,14 @@ async def stats(
         WITH current_logs AS (
           SELECT actor_type, include_generative, include_faq, latency_ms
           FROM KMS_ADMIN_SEARCH_LOGS
-          WHERE create_time >= NOW() - ($1 * INTERVAL '1 day')
+          WHERE create_time >= (((NOW() AT TIME ZONE 'Asia/Seoul')::DATE - ($1::INT - 1))::TIMESTAMP AT TIME ZONE 'Asia/Seoul')
             AND ($2::text IS NULL OR tenant_id = $2)
         ),
         previous_logs AS (
           SELECT search_id
           FROM KMS_ADMIN_SEARCH_LOGS
-          WHERE create_time >= NOW() - (($1 * 2) * INTERVAL '1 day')
-            AND create_time < NOW() - ($1 * INTERVAL '1 day')
+          WHERE create_time >= (((NOW() AT TIME ZONE 'Asia/Seoul')::DATE - ($1::INT * 2 - 1))::TIMESTAMP AT TIME ZONE 'Asia/Seoul')
+            AND create_time < (((NOW() AT TIME ZONE 'Asia/Seoul')::DATE - ($1::INT - 1))::TIMESTAMP AT TIME ZONE 'Asia/Seoul')
             AND ($2::text IS NULL OR tenant_id = $2)
         )
         SELECT
@@ -119,7 +121,7 @@ async def stats(
         FROM days d
         LEFT JOIN KMS_ADMIN_SEARCH_LOGS l
           ON (l.create_time AT TIME ZONE 'Asia/Seoul')::DATE = d.day
-         AND l.create_time >= NOW() - ($1 * INTERVAL '1 day')
+         AND l.create_time >= (((NOW() AT TIME ZONE 'Asia/Seoul')::DATE - ($1::INT - 1))::TIMESTAMP AT TIME ZONE 'Asia/Seoul')
          AND ($2::text IS NULL OR l.tenant_id = $2)
         GROUP BY d.day
         ORDER BY d.day ASC
@@ -137,7 +139,7 @@ async def stats(
         FROM hours h
         LEFT JOIN KMS_ADMIN_SEARCH_LOGS l
           ON EXTRACT(HOUR FROM l.create_time AT TIME ZONE 'Asia/Seoul')::INT = h.hour
-         AND l.create_time >= NOW() - ($1 * INTERVAL '1 day')
+         AND l.create_time >= (((NOW() AT TIME ZONE 'Asia/Seoul')::DATE - ($1::INT - 1))::TIMESTAMP AT TIME ZONE 'Asia/Seoul')
          AND ($2::text IS NULL OR l.tenant_id = $2)
         GROUP BY h.hour
         ORDER BY h.hour ASC
@@ -154,7 +156,7 @@ async def stats(
                END AS label,
                COUNT(*)::INT AS count
         FROM KMS_ADMIN_SEARCH_LOGS
-        WHERE create_time >= NOW() - ($1 * INTERVAL '1 day')
+        WHERE create_time >= (((NOW() AT TIME ZONE 'Asia/Seoul')::DATE - ($1::INT - 1))::TIMESTAMP AT TIME ZONE 'Asia/Seoul')
           AND ($2::text IS NULL OR tenant_id = $2)
         GROUP BY label
         ORDER BY count DESC, label ASC
@@ -172,7 +174,7 @@ async def stats(
                END AS label,
                COUNT(*)::INT AS count
         FROM KMS_ADMIN_SEARCH_LOGS
-        WHERE create_time >= NOW() - ($1 * INTERVAL '1 day')
+        WHERE create_time >= (((NOW() AT TIME ZONE 'Asia/Seoul')::DATE - ($1::INT - 1))::TIMESTAMP AT TIME ZONE 'Asia/Seoul')
           AND ($2::text IS NULL OR tenant_id = $2)
         GROUP BY label
         ORDER BY count DESC, label ASC
@@ -184,7 +186,7 @@ async def stats(
         """
         SELECT LOWER(query) AS label, COUNT(*)::INT AS count
         FROM KMS_ADMIN_SEARCH_LOGS
-        WHERE create_time >= NOW() - ($1 * INTERVAL '1 day')
+        WHERE create_time >= (((NOW() AT TIME ZONE 'Asia/Seoul')::DATE - ($1::INT - 1))::TIMESTAMP AT TIME ZONE 'Asia/Seoul')
           AND ($2::text IS NULL OR tenant_id = $2)
         GROUP BY LOWER(query)
         ORDER BY count DESC, label ASC
@@ -267,7 +269,7 @@ async def keyword_detail(
                COUNT(*) FILTER (WHERE include_generative)::INT AS generative_count,
                COUNT(*) FILTER (WHERE include_faq)::INT AS faq_count
         FROM KMS_ADMIN_SEARCH_LOGS
-        WHERE create_time >= NOW() - ($1 * INTERVAL '1 day')
+        WHERE create_time >= (((NOW() AT TIME ZONE 'Asia/Seoul')::DATE - ($1::INT - 1))::TIMESTAMP AT TIME ZONE 'Asia/Seoul')
           AND LOWER(query) = LOWER($2)
           AND ($3::text IS NULL OR tenant_id = $3)
         """,
@@ -282,7 +284,7 @@ async def keyword_detail(
                generative_trace_id, faq_trace_id, result_summary, latency_ms,
                client_trace_id, create_time
         FROM KMS_ADMIN_SEARCH_LOGS
-        WHERE create_time >= NOW() - ($1 * INTERVAL '1 day')
+        WHERE create_time >= (((NOW() AT TIME ZONE 'Asia/Seoul')::DATE - ($1::INT - 1))::TIMESTAMP AT TIME ZONE 'Asia/Seoul')
           AND LOWER(query) = LOWER($2)
           AND ($3::text IS NULL OR tenant_id = $3)
         ORDER BY create_time DESC
@@ -298,7 +300,7 @@ async def keyword_detail(
         SELECT TO_CHAR(create_time AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS label,
                COUNT(*)::INT AS count
         FROM KMS_ADMIN_SEARCH_LOGS
-        WHERE create_time >= NOW() - ($1 * INTERVAL '1 day')
+        WHERE create_time >= (((NOW() AT TIME ZONE 'Asia/Seoul')::DATE - ($1::INT - 1))::TIMESTAMP AT TIME ZONE 'Asia/Seoul')
           AND LOWER(query) = LOWER($2)
           AND ($3::text IS NULL OR tenant_id = $3)
         GROUP BY label
