@@ -1,4 +1,4 @@
-import { compactDateRange, deltaPercent, fillHourRows, ratio, toCountRows } from './lib/stats'
+import { compactDateRange, deltaPercent, deltaView, fillHourRows, ratio, toCountRows } from './lib/stats'
 
 test('stats rows are normalized with numeric counts and palette colors', () => {
   const rows = toCountRows([{ label: '통합 검색', count: '12' }])
@@ -22,4 +22,13 @@ test('dashboard ratios and deltas handle empty baselines', () => {
   expect(compactDateRange([{ label: '2026-06-09', count: 1 }, { label: '2026-06-10', count: 2 }])).toBe(
     '2026-06-09 ~ 2026-06-10'
   )
+})
+
+test('small baselines show counts instead of exaggerated percentages', () => {
+  expect(deltaView(2, 1)).toEqual({ short: '이전 1회', long: '이전 기간 1회 → 2회', tone: 'up' })
+  expect(deltaView(3, 0)).toEqual({ short: '이전 0회', long: '이전 기간 0회 → 3회', tone: 'up' })
+  expect(deltaView(0, 0).tone).toBe('flat')
+  expect(deltaView(5, 6).tone).toBe('down')
+  expect(deltaView(15, 10)).toEqual({ short: '+50%', long: '+50% · 이전 기간 10회', tone: 'up' })
+  expect(deltaView(59, 6021).short).toBe('-99%')
 })

@@ -66,5 +66,5 @@ test('stats tab refreshes when it becomes active again', () => {
   expect(appSource).toContain("<Stats active={effectiveActive === 'stats'} />")
   expect(sectionSource).toContain('export function Stats({ active = true }')
   expect(sectionSource).toContain('if (!active) return')
-  expect(sectionSource).toContain('}, [active, period])')
+  expect(sectionSource).toContain('}, [active, period, statsTenantId])')
 })

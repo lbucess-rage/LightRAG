@@ -42,6 +42,25 @@ export function deltaPercent(current: number, previous: number): number | null {
   return Math.round(((current - previous) / previous) * 100)
 }
 
+// 이전 기간 검색이 이 값보다 적으면 %가 과장되므로(예: 1→2회 = +100%) 건수로 보여 줌
+export const SMALL_DELTA_BASE = 10
+
+export type DeltaView = {
+  short: string // 카드 오른쪽 작은 칸
+  long: string // 그래프 배지
+  tone: 'up' | 'down' | 'flat'
+}
+
+export function deltaView(current: number, previous: number, minBase = SMALL_DELTA_BASE): DeltaView {
+  const tone: DeltaView['tone'] = current > previous ? 'up' : current < previous ? 'down' : 'flat'
+  if (previous < minBase) {
+    return { short: `이전 ${previous}회`, long: `이전 기간 ${previous}회 → ${current}회`, tone }
+  }
+  const pct = Math.round(((current - previous) / previous) * 100)
+  const sign = pct > 0 ? '+' : ''
+  return { short: `${sign}${pct}%`, long: `${sign}${pct}% · 이전 기간 ${previous.toLocaleString()}회`, tone }
+}
+
 export function compactDateRange(rows: CountRow[]): string {
   if (!rows.length) return '-'
   const first = rows[0].label

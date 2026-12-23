@@ -64,7 +64,7 @@ import FaqGraphManager from '@/features/FaqGraphManager'
 import FaqTerminologyManager from '@/features/FaqTerminologyManager'
 import { selectClass } from '@/lib/form'
 import { PASSWORD_MIN_LENGTH, createUserDisabledReason, passwordRuleFeedback } from '@/lib/passwordPolicy'
-import { compactDateRange, deltaPercent, fillHourRows, ratio, toCountRows, type CountRow } from '@/lib/stats'
+import { compactDateRange, deltaView, fillHourRows, ratio, toCountRows, type CountRow } from '@/lib/stats'
 import { resolveEffectiveWorkspaceScope } from '@/lib/workspaceAccess'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceScopeStore } from '@/stores/workspaceScope'
@@ -7055,11 +7055,16 @@ export function Stats({ active = true }: { active?: boolean }) {
   const totalChannel = channelRows.reduce((sum, row) => sum + row.count, 0)
   const periodSearches = Number(totals.period_searches || 0)
   const previousSearches = Number(totals.previous_period_searches || 0)
-  const periodDelta = deltaPercent(periodSearches, previousSearches)
+  const delta = deltaView(periodSearches, previousSearches)
   const maxKeyword = Math.max(...keywordRows.map((row) => row.count), 1)
   const peakHour = hourRows.reduce((best, row) => (row.count > best.count ? row : best), hourRows[0] || { label: '-', count: 0 })
   const peakDate = dateRows.reduce((best, row) => (row.count > best.count ? row : best), dateRows[0] || { label: '-', count: 0 })
-  const periodRange = stats?.period_start && stats?.period_end ? `${stats.period_start} ~ ${stats.period_end}` : compactDateRange(dateRows)
+  const periodRange =
+    stats?.period_start && stats?.period_end
+      ? stats.period_start === stats.period_end
+        ? `${stats.period_end} 0시 ~ 지금`
+        : `${stats.period_start} ~ ${stats.period_end} (오늘 포함 ${stats.period_days}일)`
+      : compactDateRange(dateRows)
   return (
     <div className="content-inner wide fadein">
       <div className="page-head">
@@ -7088,11 +7093,11 @@ export function Stats({ active = true }: { active?: boolean }) {
         <span className="badge outline mono" title="통계 기준 기간">{periodRange}</span>
         <div className="seg">
           {[
-            ['24h', '오늘'],
-            ['7d', '7일'],
-            ['30d', '30일']
-          ].map(([value, label]) => (
-            <button key={value} type="button" className={period === value ? 'on' : ''} onClick={() => setPeriod(value)}>
+            ['24h', '오늘(0시부터)', '오늘 0시부터 지금까지'],
+            ['7d', '7일', '6일 전 0시부터 지금까지(오늘 포함 7일)'],
+            ['30d', '30일', '29일 전 0시부터 지금까지(오늘 포함 30일)']
+          ].map(([value, label, hint]) => (
+            <button key={value} type="button" title={hint} className={period === value ? 'on' : ''} onClick={() => setPeriod(value)}>
               {label}
             </button>
           ))}
@@ -7114,8 +7119,8 @@ export function Stats({ active = true }: { active?: boolean }) {
             value: periodSearches,
             unit: '회',
             icon: SearchIcon,
-            detail: periodDelta === null ? '신규' : `${periodDelta >= 0 ? '+' : ''}${periodDelta}%`,
-            direction: periodDelta === null || periodDelta >= 0 ? 'up' : 'down'
+            detail: delta.short,
+            direction: delta.tone === 'flat' ? '' : delta.tone
           },
           {
             label: '평균 지연',
@@ -7147,8 +7152,8 @@ export function Stats({ active = true }: { active?: boolean }) {
               <div className="sub">{stats?.period_days || 0}일 기준 · 피크 {peakDate.label}</div>
             </div>
             <div className="sp" />
-            <span className={`badge ${periodDelta !== null && periodDelta < 0 ? 'red' : 'green'}`}>
-              {periodDelta === null ? '이전 기간 없음' : `${periodDelta >= 0 ? '+' : ''}${periodDelta}%`}
+            <span className={`badge ${delta.tone === 'down' ? 'red' : delta.tone === 'up' ? 'green' : 'outline'}`} title="바로 앞 같은 일수와 비교">
+              {delta.long}
             </span>
           </CardHeader>
           <CardContent>
