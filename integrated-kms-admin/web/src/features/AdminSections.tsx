@@ -7006,30 +7006,29 @@ export function Stats({ active = true }: { active?: boolean }) {
     loadStats(period)
   }, [active, period, statsTenantId])
   const downloadStats = async () => {
-    if (tenantQuery && stats) {
-      // 서버 CSV는 워크스페이스 구분을 아직 못 받으므로, 고른 워크스페이스는 화면에 불러온 값으로 같은 형식의 CSV를 만듦
+    const response = await api.get(`/api/system/stats.csv?period=${encodeURIComponent(period)}${tenantQuery}`, { responseType: 'blob' })
+    const servedTenant = String(response.headers?.['x-stats-tenant'] || '')
+    let blob: Blob = new Blob([response.data], { type: 'text/csv;charset=utf-8' })
+    let fileName = tenantQuery ? `kms-admin-stats-${period}-${statsTenantId}.csv` : `kms-admin-stats-${period}.csv`
+    if (tenantQuery && servedTenant !== statsTenantId) {
+      // 서버가 아직 워크스페이스 CSV를 지원하지 않으면(구버전) 화면에 불러온 값으로 같은 형식의 CSV를 만듦
+      if (!stats) return
       const esc = (value: unknown) => {
         const text = String(value ?? '')
         return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
       }
-      const lines = ['section,label,count', `scope,${esc(statsTenantName)},`]
+      const lines = ['section,label,count']
       Object.entries(stats.totals || {}).forEach(([key, value]) => lines.push(`totals,${esc(key)},${esc(value)}`))
       ;['by_category', 'by_date', 'by_hour', 'by_actor', 'by_channel', 'keywords'].forEach((section) => {
         ;(stats[section] || []).forEach((row: any) => lines.push(`${section},${esc(row.label)},${esc(row.count)}`))
       })
-      const blobUrl = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }))
-      const anchor = document.createElement('a')
-      anchor.href = blobUrl
-      anchor.download = `kms-admin-stats-${period}-${statsTenantId}.csv`
-      anchor.click()
-      URL.revokeObjectURL(blobUrl)
-      return
+      blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' })
+      fileName = `kms-admin-stats-${period}-${statsTenantId}.csv`
     }
-    const response = await api.get(`/api/system/stats.csv?period=${encodeURIComponent(period)}`, { responseType: 'blob' })
-    const url = URL.createObjectURL(new Blob([response.data], { type: 'text/csv;charset=utf-8' }))
+    const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `kms-admin-stats-${period}.csv`
+    link.download = fileName
     link.click()
     URL.revokeObjectURL(url)
   }

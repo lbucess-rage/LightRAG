@@ -213,9 +213,12 @@ async def stats(
 async def stats_csv(
     request: Request,
     period: str = Query("7d"),
+    tenant_id: str | None = Query(default=None),
     user: dict = Depends(get_current_user),
 ) -> StreamingResponse:
-    payload = await stats(period=period, tenant_id=None, user=user)
+    payload = await stats(period=period, tenant_id=tenant_id, user=user)
+    scope = payload.get("tenant_id")
+    suffix = f"-{scope}" if scope else ""
     buffer = io.StringIO()
     writer = csv.DictWriter(buffer, fieldnames=["section", "label", "count"])
     writer.writeheader()
@@ -232,12 +235,16 @@ async def stats_csv(
         action="download_stats",
         target_type="system_stats",
         target_id=period,
-        detail={"format": "csv", "period": period},
+        detail={"format": "csv", "period": period, "tenant_id": scope},
     )
     return StreamingResponse(
         iter([buffer.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename=kms-admin-stats-{period}.csv"},
+        headers={
+            "Content-Disposition": f"attachment; filename=kms-admin-stats-{period}{suffix}.csv",
+            # 화면이 서버가 워크스페이스로 걸렀는지 확인하는 용도(없으면 화면에서 CSV 생성)
+            "X-Stats-Tenant": scope or "all",
+        },
     )
 
 
